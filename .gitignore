@@ -1,0 +1,36 @@
+# Виртуальное окружение Python
+venv/
+env/
+ENV/
+.venv/
+
+# Файлы базы данных SQLite
+*.db
+arrays.db
+database.db
+
+# Пайтон файлы
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Лог файлы
+*.log
+logs/
+
+# ОС файлы
+.DS_Store
+Thumbs.db
+
+# IDE файлы
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Дистрибутивные файлы
+dist/
+build/
+*.egg-info/
