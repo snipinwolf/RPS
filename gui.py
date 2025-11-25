@@ -1,11 +1,15 @@
 """
 Модуль графического интерфейса.
-Предоставляет GUI для работы с сортировкой массивов.
+Предоставляет GUI для работы с сортировкой массивов и тестированием базы данных.
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox, scrolledtext, filedialog
+from tkinter import ttk, messagebox, scrolledtext, filedialog, Menu
 import csv
+import random
+import os
+import time
+from pathlib import Path
 from quicksort import quicksort, quicksort_in_place
 from database import ArrayDatabase
 
@@ -28,6 +32,7 @@ class ArraySorterGUI:
         self.sorted_array = []
 
         self.setup_window()
+        self.create_menu()
         self.create_widgets()
         self.setup_layout()
 
@@ -36,6 +41,23 @@ class ArraySorterGUI:
         self.root.title("Сортировка Массивов")
         self.root.geometry("800x600")
         self.root.resizable(True, True)
+
+    def create_menu(self):
+        """Создание меню."""
+        self.menubar = Menu(self.root)
+        self.root.config(menu=self.menubar)
+
+        # Меню Тесты
+        tests_menu = Menu(self.menubar, tearoff=0)
+        tests_menu.add_command(label="Запустить тесты БД", command=self.open_tests_window)
+        tests_menu.add_separator()
+        tests_menu.add_command(label="Тест A (100 массивов)", command=lambda: self.run_test('A'))
+        tests_menu.add_command(label="Тест B (1000 массивов)", command=lambda: self.run_test('B'))
+        tests_menu.add_command(label="Тест C (10000 массивов)", command=lambda: self.run_test('C'))
+        tests_menu.add_command(label="Тест D (Выгрузка и сортировка)", command=lambda: self.run_test('D'))
+        tests_menu.add_command(label="Тест E (Очистка БД)", command=lambda: self.run_test('E'))
+
+        self.menubar.add_cascade(label="Тесты", menu=tests_menu)
 
     def create_widgets(self):
         """Создание всех виджетов интерфейса."""
@@ -59,6 +81,7 @@ class ArraySorterGUI:
         ttk.Button(self.input_frame, text="Загрузить массив", command=self.load_array_from_input).pack(pady=(10, 0))
         ttk.Button(self.input_frame, text="Загрузить из CSV", command=self.load_from_csv).pack(pady=(5, 0))
         ttk.Button(self.input_frame, text="Загрузить из TXT", command=self.load_from_txt).pack(pady=(5, 0))
+        ttk.Button(self.input_frame, text="Генерировать 100 случайных", command=self.generate_random_arrays).pack(pady=(5, 0))
 
     def create_sort_frame(self):
         """Создание фрейма для сортировки."""
@@ -150,6 +173,7 @@ class ArraySorterGUI:
         ttk.Button(buttons_frame, text="Обновить список", command=self.refresh_arrays_list).pack(side="left")
         ttk.Button(buttons_frame, text="Показать статистику", command=self.show_stats).pack(side="left", padx=(5, 0))
         ttk.Button(buttons_frame, text="Загрузить выбранный", command=self.load_selected_array).pack(side="left", padx=(5, 0))
+        ttk.Button(buttons_frame, text="Генерировать 100 случайных", command=self.generate_random_arrays).pack(side="left", padx=(5, 0))
 
         # Заполняем список массивов
         self.refresh_arrays_list()
@@ -391,6 +415,54 @@ class ArraySorterGUI:
 
         messagebox.showinfo("Статистика", stats_text)
 
+    def generate_random_arrays(self):
+        """Генерация и сохранение 100 случайных массивов в базу данных и .txt файлы."""
+        try:
+            print("Начало генерации 100 случайных массивов")
+            self.root.config(cursor="watch")
+            self.root.update()
+
+            # Создаем папку для .txt файлов если не существует
+            random_dir = Path("random_arrays")
+            random_dir.mkdir(exist_ok=True)
+
+            saved_files_count = 0
+            saved_db_count = 0
+
+            for i in range(1, 101):
+                size = random.randint(5, 50)  # Размер от 5 до 50 элементов
+                array = [random.randint(-100, 100) for _ in range(size)]
+                name = f"random_{i:03d}"
+                print(f"Генерирую массив {name}, размер {size}")
+
+                # Сохраняем в базу данных
+                if self.db.save_array(name, array):
+                    saved_db_count += 1
+
+                # Сохраняем в .txt файл
+                file_path = random_dir / f"{name}.txt"
+                try:
+                    content = ' '.join(str(x) for x in array)
+                    with open(file_path, 'w', encoding='utf-8') as f:
+                        f.write(content)
+                    saved_files_count += 1
+                    print(f"Сохранен файл {file_path}")
+                except Exception as file_e:
+                    print(f"Не удалось сохранить файл {file_path}: {file_e}")
+
+            self.root.config(cursor="")
+            messagebox.showinfo("Успех",
+                              f"Сгенерировано и сохранено:\n"
+                              f"В базу данных: {saved_db_count} массивов\n"
+                              f"В файлы .txt: {saved_files_count} файл(ов)\n"
+                              f"Файлы сохранены в папке '{random_dir}'")
+            print(f"Конец генерации, в БД сохранено {saved_db_count}, файлов {saved_files_count}")
+            self.refresh_arrays_list()
+        except Exception as e:
+            self.root.config(cursor="")
+            messagebox.showerror("Ошибка", f"Не удалось сгенерировать массивы: {str(e)}")
+            print(f"Exception in generate_random_arrays: {e}")
+
     def load_from_csv(self):
         """Загрузка массива из CSV файла."""
         file_path = filedialog.askopenfilename(filetypes=[("CSV files", "*.csv")])
@@ -563,6 +635,255 @@ class ArraySorterGUI:
         self.sorted_array = sorted_array
         self.display_sorted_array(self.sorted_array)
 
+    def open_tests_window(self):
+        """Открытие окна с тестами базы данных."""
+        tests_window = tk.Toplevel(self.root)
+        tests_window.title("Тесты базы данных")
+        tests_window.geometry("900x700")
+
+        # Создаем notebook для вкладок
+        notebook = ttk.Notebook(tests_window)
+        notebook.pack(fill="both", expand=True, padx=10, pady=10)
+
+        # Вкладка с описанием тестов
+        description_tab = ttk.Frame(notebook)
+        notebook.add(description_tab, text="Описание тестов")
+
+        # Добавляем описание тестов
+        description_text = scrolledtext.ScrolledText(description_tab, wrap=tk.WORD, padx=10, pady=10)
+        description_text.pack(fill="both", expand=True)
+
+        description_content = """Тесты работы с базой данных массивов:
+
+Тест A: Добавление 100 массивов
+- Генерируются случайные массивы разного размера
+- Каждый массив сохраняется в базу данных
+- Результат: успех/неудача и время выполнения
+
+Тест B: Добавление 1000 массивов
+- Аналогично тесту А, но с большим количеством массивов
+
+Тест C: Добавление 10000 массивов
+- Аналогично предыдущим тестам, но с еще большим количеством
+
+Тест D: Выгрузка и сортировка 100 массивов
+- Запускается 3 раза для БД с 100, 1000 и 10000 записей
+- Из базы данных случайным образом выбираются 100 массивов
+- Каждый массив сортируется с помощью quicksort
+- Результат: успех/неудача, общее время и среднее время на массив
+
+Тест E: Очистка базы данных
+- Запускается 3 раза для БД с 100, 1000 и 10000 записей
+- Удаляются все массивы из базы данных
+- Проверяется, что база данных пуста
+- Результат: успех/неудача и время выполнения
+
+Все тесты работают напрямую с функциями программы и не являются частью графического интерфейса пользователя."""
+
+        description_text.insert(tk.END, description_content)
+        description_text.config(state="disabled")
+
+        # Вкладка с результатами
+        results_tab = ttk.Frame(notebook)
+        notebook.add(results_tab, text="Результаты")
+
+        # Создаем фрейм для кнопок тестов
+        buttons_frame = ttk.Frame(results_tab)
+        buttons_frame.pack(fill="x", pady=(10, 0))
+
+        ttk.Button(buttons_frame, text="Тест A (100)", command=lambda: self.run_single_test('A', results_text)).pack(side="left", padx=(0, 5))
+        ttk.Button(buttons_frame, text="Тест B (1000)", command=lambda: self.run_single_test('B', results_text)).pack(side="left", padx=(0, 5))
+        ttk.Button(buttons_frame, text="Тест C (10000)", command=lambda: self.run_single_test('C', results_text)).pack(side="left", padx=(0, 5))
+        ttk.Button(buttons_frame, text="Тест D (Выгрузка)", command=lambda: self.run_single_test('D', results_text)).pack(side="left", padx=(0, 5))
+        ttk.Button(buttons_frame, text="Тест E (Очистка)", command=lambda: self.run_single_test('E', results_text)).pack(side="left", padx=(0, 5))
+        ttk.Button(buttons_frame, text="Все тесты", command=lambda: self.run_single_test('ALL', results_text)).pack(side="left", padx=(0, 5))
+        ttk.Button(buttons_frame, text="Очистить", command=lambda: results_text.delete(1.0, tk.END)).pack(side="left", padx=(10, 0))
+
+        # Создаем поле для результатов
+        results_text = scrolledtext.ScrolledText(results_tab, wrap=tk.WORD, padx=10, pady=10)
+        results_text.pack(fill="both", expand=True, pady=(10, 0))
+
+        # Поле для статуса
+        status_frame = ttk.Frame(results_tab)
+        status_frame.pack(fill="x", pady=(5, 0))
+
+        self.test_status_label = ttk.Label(status_frame, text="Готов к запуску тестов")
+        self.test_status_label.pack(side="left")
+
+        # Progress bar
+        self.test_progress = ttk.Progressbar(status_frame, mode='determinate', length=200)
+        self.test_progress.pack(side="right")
+
+    def run_test(self, test_type):
+        """Запуск теста из меню."""
+        self.open_tests_window()
+
+    def generate_random_array(self, min_size=1, max_size=1000, min_value=-1000, max_value=1000):
+        """Генерация случайного массива."""
+        size = random.randint(min_size, max_size)
+        return [random.randint(min_value, max_value) for _ in range(size)]
+
+    def setup_database_with_arrays(self, count, db_path):
+        """Подготовка базы данных с заданным количеством массивов."""
+        if os.path.exists(db_path):
+            os.remove(db_path)
+
+        db = ArrayDatabase(db_path)
+
+        for i in range(count):
+            array = self.generate_random_array(min_size=10, max_size=500)
+            db.save_array(f"setup_array_{i:05d}", array)
+
+        return True
+
+    def run_single_test(self, test_type, results_text):
+        """Запуск отдельного теста."""
+        def log_result(message):
+            results_text.insert(tk.END, message + "\n")
+            results_text.see(tk.END)
+            results_text.update()
+
+        def update_status(message, progress=None):
+            self.test_status_label.config(text=message)
+            if progress is not None:
+                self.test_progress.config(value=progress)
+            self.test_status_label.update()
+
+        update_status("Запуск тестов...")
+        self.test_progress.config(mode='determinate', maximum=100)
+        self.test_progress.config(value=0)
+
+        try:
+            if test_type in ['A', 'B', 'C', 'ALL']:
+                # Тесты добавления массивов
+                if test_type == 'A':
+                    count = 100
+                elif test_type == 'B':
+                    count = 1000
+                elif test_type == 'C':
+                    count = 10000
+                else:
+                    count = 100
+
+                update_status(f"Запуск теста {'A' if count == 100 else 'B' if count == 1000 else 'C'} ({count} массивов)...")
+
+                start_time = time.time()
+
+                success = True
+                test_db_path = f"test_{count}_arrays.db"
+                db = ArrayDatabase(test_db_path)
+
+                for i in range(count):
+                    try:
+                        array = self.generate_random_array(min_size=5, max_size=200)
+                        if not db.save_array(f"test_array_{i:05d}", array):
+                            success = False
+                            break
+                    except Exception as e:
+                        log_result(f"Ошибка при сохранении массива {i}: {e}")
+                        success = False
+                        break
+
+                    if i % (count // 10) == 0:  # Обновлять каждые 10%
+                        update_status(f"Сохранено {i}/{count} массивов...", (i / count) * 100)
+
+                execution_time = time.time() - start_time
+
+                log_result(f"{'='*60}")
+                log_result(f"TECT {test_type}: ДОБАВЛЕНИЕ {count} МАССИВОВ")
+                log_result(f"{'='*60}")
+                log_result(f"Результат: Успех = {success}, Время = {execution_time:.4f} сек")
+
+            elif test_type == 'D':
+                update_status("Запуск теста D (выгрузка и сортировка)...")
+                log_result(f"{'='*80}")
+                log_result("TECT D: ВЫГРУЗКА И СОРТИРОВКА 100 МАССИВОВ")
+                log_result('='*80)
+
+                for db_size in [100, 1000, 10000]:
+                    update_status(f"Подготовка БД с {db_size} записями...")
+                    test_db_path = f"test_d_{db_size}.db"
+                    self.setup_database_with_arrays(db_size, test_db_path)
+
+                    update_status(f"Сортировка 100 массивов из БД с {db_size} записями...")
+                    db = ArrayDatabase(test_db_path)
+                    all_arrays = db.get_all_arrays()
+
+                    if len(all_arrays) < db_size:
+                        log_result(f"Ошибка: в БД меньше {db_size} записей")
+                        continue
+
+                    # Выбираем 100 случайных массивов (или все, если меньше 100)
+                    selected_arrays = random.sample(all_arrays, min(100, len(all_arrays)))
+
+                    start_time = time.time()
+                    success = True
+                    sorting_times = []
+
+                    for array_info in selected_arrays:
+                        array = db.load_array(array_info['name'])
+                        if array is None:
+                            success = False
+                            break
+
+                        sort_start = time.time()
+                        quicksort(array)
+                        sort_time = time.time() - sort_start
+                        sorting_times.append(sort_time)
+
+                    total_time = time.time() - start_time
+                    avg_time = sum(sorting_times) / len(sorting_times) if sorting_times else 0
+
+                    log_result(f"БД с {db_size} записями: Успех = {success}, Общее время = {total_time:.4f} сек, Среднее время на массив = {avg_time:.6f} сек")
+
+            elif test_type == 'E':
+                update_status("Запуск теста E (очистка БД)...")
+                log_result(f"{'='*60}")
+                log_result("TECT E: ОЧИСТКА БАЗЫ ДАННЫХ")
+                log_result('='*60)
+
+                for db_size in [100, 1000, 10000]:
+                    update_status(f"Подготовка БД с {db_size} записями...")
+                    test_db_path = f"test_e_{db_size}.db"
+                    self.setup_database_with_arrays(db_size, test_db_path)
+
+                    update_status(f"Очистка БД с {db_size} записями...")
+                    db = ArrayDatabase(test_db_path)
+                    stats = db.get_array_stats()
+
+                    if stats['total_arrays'] < db_size:
+                        log_result(f"Ошибка: в БД меньше {db_size} записей")
+                        continue
+
+                    start_time = time.time()
+                    success = True
+
+                    all_arrays = db.get_all_arrays()
+                    for array_info in all_arrays:
+                        if not db.delete_array(array_info['name']):
+                            success = False
+                            break
+
+                    # Проверяем, что БД пуста
+                    final_stats = db.get_array_stats()
+                    if final_stats['total_arrays'] != 0:
+                        success = False
+
+                    execution_time = time.time() - start_time
+
+                    log_result(f"БД с {db_size} записями: Успех = {success}, Время = {execution_time:.4f} сек")
+
+            elif test_type == 'ALL':
+                update_status("Запуск всех тестов...")
+                # Запускаем все тесты последовательно
+                for test_letter in ['A', 'B', 'C', 'D', 'E']:
+                    self.run_single_test(test_letter, results_text)
+
+            update_status("Тесты завершены", 100)
+
+        except Exception as e:
+            update_status(f"Ошибка: {str(e)}")
+            log_result(f"Ошибка выполнения теста: {str(e)}")
 
 
 def run_app():
